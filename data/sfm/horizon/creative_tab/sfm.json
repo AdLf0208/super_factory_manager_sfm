@@ -3,6 +3,15 @@
   "icon": "sfm:manager",
   "items": [
     "sfm:manager",
-    "sfm:cable"
+    "sfm:cable",
+    "sfm:fancy_cable",
+    "sfm:tough_cable",
+    "sfm:tough_fancy_cable",
+    "sfm:tunnelled_cable",
+    "sfm:tunnelled_fancy_cable",
+    "sfm:water_tank",
+    "sfm:buffer",
+    "sfm:disk",
+    "sfm:labelgun"
   ]
 }

@@ -1,5 +1,22 @@
 {
   "block.sfm.manager": "Factory Manager",
   "block.sfm.cable": "Inventory Cable",
-  "itemGroup.sfm.sfm": "Super Factory Manager"
+  "block.sfm.fancy_cable": "Fancy Inventory Cable",
+  "block.sfm.tough_cable": "Tough Inventory Cable",
+  "block.sfm.tough_cable.tooltip": "Resists explosions. Can be facaded as tougher blocks.",
+  "block.sfm.tough_fancy_cable": "Tough Fancy Inventory Cable",
+  "block.sfm.tunnelled_cable": "Tunnelled Inventory Cable",
+  "block.sfm.tunnelled_cable.tooltip": "Passes capabilities through to the opposite side.",
+  "block.sfm.tunnelled_fancy_cable": "Tunnelled Fancy Inventory Cable",
+  "block.sfm.water_tank": "Water Tank",
+  "item.sfm.disk": "Factory Manager Program Disk",
+  "item.sfm.labelgun": "Label Gun",
+  "itemGroup.sfm.sfm": "Super Factory Manager",
+  "block.sfm.cable_facade": "Inventory Cable Facade",
+  "block.sfm.fancy_cable_facade": "Fancy Inventory Cable Facade",
+  "block.sfm.tough_cable_facade": "Tough Inventory Cable Facade",
+  "block.sfm.tough_fancy_cable_facade": "Tough Fancy Inventory Cable Facade",
+  "block.sfm.tunnelled_cable_facade": "Tunnelled Inventory Cable Facade",
+  "block.sfm.tunnelled_fancy_cable_facade": "Tunnelled Fancy Inventory Cable Facade",
+  "block.sfm.buffer": "Resource Buffer"
 }
