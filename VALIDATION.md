@@ -103,3 +103,13 @@ python3 ports/tools/check-e2e-logs.py sfm --strict   # every log ends with a ver
 | in game | `tools/e2e-dialect.sh` | `PASS` + `EXIT:0`; `SELFTEST=1` `FAIL` + `EXIT:1`; `check-e2e-logs.py sfm --strict` exit 0 |
 
 Changed: 2 recipes + 2 loot tables. Proof: cable crafts 16 and drops 1; pre-fix red. Full record in [`notes.md`](notes.md) §"26.3 dialect sweep".
+
+## Hosted slices (0.2.3 and later)
+
+The `.hnmod` ladder above is retired. Every slice from 0.2.3 on is validated by the
+GitHub-hosted pipeline on `test/github-actions-sfm` (`ports/tools/gh-slice.sh`):
+`cargo fmt --check`, clippy, the unit tests, the package built twice (byte-identical),
+`cargo horizon-mod check` and `fits --build 7ec3f5b`, the native build and `tools/e2e.sh`
+with the inverted `SELFTEST=1` leg. The per-slice record is in [`notes.md`](notes.md);
+0.2.11's final run is 50104149401 (98 unit tests, e2e `PASS` + `EXIT:0`, inverted leg
+`EXIT:1`).

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "sfm:tunnelled_manager"
+  ],
+  "result": {
+    "count": 1,
+    "id": "sfm:manager"
+  }
+}

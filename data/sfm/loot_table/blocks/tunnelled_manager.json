@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {"type": "minecraft:survives_explosion"},
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "sfm:tunnelled_manager"
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "sfm:blocks/tunnelled_manager"
+}

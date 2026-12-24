@@ -17,8 +17,9 @@ pub mod runtime;
 mod support;
 
 use mod_api::{
-    self, Flow, Hooks, HostSide, LevelTickPostEvent, RegisterCommandsEvent, Registrar,
-    RegistrationContext, RunModCommandEvent, ServerHost,
+    self, BlockDropsEvent, Flow, Hooks, HostSide, LevelHost, LevelTickPostEvent,
+    RegisterCommandsEvent, Registrar, RegistrationContext, RightClickBlockEvent,
+    RunModCommandEvent, ServerHost, UseItemOnBlockEvent,
 };
 
 #[derive(Default)]
@@ -43,6 +44,24 @@ impl Hooks for Mod {
         event: &mut RunModCommandEvent<'_>,
     ) -> Flow {
         support::run_command(host, event)
+    }
+
+    /// A disk, label-gun or network-tool click: the disk goes into a manager, the
+    /// gun labels a block or pushes its labels to the manager, the tool paints the
+    /// clicked cable's facade with the off-hand stack.
+    fn use_item_on_block(&self, host: HostSide<'_>, event: &mut UseItemOnBlockEvent<'_>) -> Flow {
+        support::on_use_item_on_block(host, event)
+    }
+
+    /// The network tool's upstream arrangement: the tool in the off hand and the
+    /// paint (or an empty hand, a clear) in the main one.
+    fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
+        support::on_right_click_block(host, event)
+    }
+
+    /// A broken manager gives back the disk it holds, with its program and labels.
+    fn block_drops(&self, level: &dyn LevelHost, event: &mut BlockDropsEvent<'_>) -> Flow {
+        support::on_block_drops(level, event)
     }
 
     /// After the level's tick: every manager that ticked this tick counts up and runs the
