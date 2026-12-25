@@ -4113,12 +4113,13 @@ pub fn press_recipe_fields(json: &str) -> Option<PressRecipeFields> {
 // The disk reset
 // ---------------------------------------------------------------------------
 
-/// One crafting-grid cell as the disk reset recipe sees it: empty, a disk
-/// (whatever it carries), or another item.
+/// One crafting-grid cell as the disk and label gun reset recipes see it:
+/// empty, a disk or label gun (whatever it carries), or another item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResetCell {
     Empty,
     Disk,
+    Gun,
     Other,
 }
 
@@ -4132,10 +4133,27 @@ pub fn disk_reset_count(cells: &[ResetCell]) -> Option<u32> {
         match cell {
             ResetCell::Empty => {}
             ResetCell::Disk => disks += 1,
-            ResetCell::Other => return None,
+            ResetCell::Other | ResetCell::Gun => return None,
         }
     }
     (disks > 0).then_some(disks)
+}
+
+/// The output count of upstream's `LabelGunResetRecipe` (`matches`/`assemble`):
+/// a grid holding only label guns, at least one, yields that many fresh guns
+/// (without labels, active label, mode or contiguous modifier); any other item
+/// in the grid yields nothing.
+#[must_use]
+pub fn label_gun_reset_count(cells: &[ResetCell]) -> Option<u32> {
+    let mut guns = 0u32;
+    for cell in cells {
+        match cell {
+            ResetCell::Empty => {}
+            ResetCell::Gun => guns += 1,
+            ResetCell::Disk | ResetCell::Other => return None,
+        }
+    }
+    (guns > 0).then_some(guns)
 }
 
 /// The raw JSON of the object-valued top-level field `field` of `json`, or None.
@@ -7482,5 +7500,36 @@ mod tests {
         assert_eq!(disk_reset_count(&[ResetCell::Empty]), None);
         assert_eq!(disk_reset_count(&[ResetCell::Disk, ResetCell::Other]), None);
         assert_eq!(disk_reset_count(&[ResetCell::Other]), None);
+    }
+
+    // -- the label gun reset ------------------------------------------------
+
+    #[test]
+    fn a_grid_of_only_label_guns_yields_that_many() {
+        assert_eq!(label_gun_reset_count(&[ResetCell::Gun]), Some(1));
+        assert_eq!(
+            label_gun_reset_count(&[ResetCell::Gun, ResetCell::Empty, ResetCell::Gun]),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn an_empty_grid_or_a_foreign_item_refuses_a_label_gun_reset() {
+        assert_eq!(label_gun_reset_count(&[]), None);
+        assert_eq!(label_gun_reset_count(&[ResetCell::Empty]), None);
+        assert_eq!(
+            label_gun_reset_count(&[ResetCell::Gun, ResetCell::Other]),
+            None
+        );
+        assert_eq!(label_gun_reset_count(&[ResetCell::Other]), None);
+    }
+
+    #[test]
+    fn a_gun_in_a_disk_reset_grid_is_a_foreign_item() {
+        assert_eq!(disk_reset_count(&[ResetCell::Disk, ResetCell::Gun]), None);
+        assert_eq!(
+            label_gun_reset_count(&[ResetCell::Disk, ResetCell::Gun]),
+            None
+        );
     }
 }

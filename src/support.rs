@@ -27,8 +27,8 @@ use crate::runtime::{
     Pos, PressSlot, Program, ResetCell, ResourceKind, Slot, TUNNELLED_BLOCKS, TagTable, World,
     cable_for_facade, contiguous_targets, diagnostics_permitted, disk_reset_count, executions,
     facade_block_of, facade_plan, face_name, face_of_offset, is_facadable_block, is_manager_block,
-    is_tunnelled_block, network_tool_paint_hand, plan, settle, walk_members, water_tank_active,
-    water_tank_capacity,
+    is_tunnelled_block, label_gun_reset_count, network_tool_paint_hand, plan, settle, walk_members,
+    water_tank_active, water_tank_capacity,
 };
 use mod_api::{
     BlockClick, BlockDropsEvent, BlockEntityPart, BlockEntityTickEvent, BlockEntityTicksEvent,
@@ -2014,6 +2014,12 @@ fn register_press(registrar: &mut dyn Registrar) {
     // the crafting menu asks it to match a grid of disks.
     let disk = registrar.item_key(DISK_ID);
     registrar.register_crafting_recipe_serializer("disk_reset", DiskResetKind { disk });
+    // The label gun reset is the jar's other special crafting recipe
+    // (`data/minecraft/recipe/label_gun_reset.json`; upstream's
+    // `LabelGunResetRecipe extends CustomRecipe`): a grid of guns yields that
+    // many fresh guns without their saved labels or modifiers.
+    let gun = registrar.item_key(LABEL_GUN_ID);
+    registrar.register_crafting_recipe_serializer("label_gun_reset", LabelGunResetKind { gun });
 }
 
 /// The crafting kind of the jar's `sfm:disk_reset` special recipe: a grid with
@@ -2043,24 +2049,60 @@ impl CraftingRecipeKind for DiskResetKind {
     }
 
     fn matches(&self, _: &Self::Value, grid: CraftingGrid) -> bool {
-        disk_reset_count(&reset_cells(&self.disk, &grid)).is_some()
+        disk_reset_count(&reset_cells(&self.disk, &grid, ResetCell::Disk)).is_some()
     }
 
     fn assemble(&self, _: &Self::Value, grid: CraftingGrid) -> Option<ItemStack> {
-        let count = disk_reset_count(&reset_cells(&self.disk, &grid))?;
+        let count = disk_reset_count(&reset_cells(&self.disk, &grid, ResetCell::Disk))?;
         ItemStack::new(self.disk, count)
     }
 }
 
-/// Map a crafting grid to the disk reset's view: an empty cell, a disk or
-/// another item.
-fn reset_cells(disk: &ItemKey, grid: &CraftingGrid) -> Vec<ResetCell> {
+/// The crafting kind of the jar's `sfm:label_gun_reset` special recipe: a grid
+/// with only label guns (at least one) yields that many fresh label guns
+/// (upstream's `LabelGunResetRecipe`). The JSON carries only a category, so the
+/// decoded value is a marker.
+struct LabelGunResetKind {
+    gun: ItemKey,
+}
+
+impl CraftingRecipeKind for LabelGunResetKind {
+    type Value = u32;
+
+    fn codec(&self) -> Option<CraftingRecipeCodec<Self::Value>> {
+        Some(CraftingRecipeCodec::wire())
+    }
+
+    fn decode(&self, json: &str) -> Result<Self::Value, String> {
+        json.trim_start()
+            .starts_with('{')
+            .then_some(0)
+            .ok_or_else(|| "a label gun reset recipe is an object".to_owned())
+    }
+
+    fn write(&self, _: &Self::Value) -> Result<String, String> {
+        Ok("{}".to_owned())
+    }
+
+    fn matches(&self, _: &Self::Value, grid: CraftingGrid) -> bool {
+        label_gun_reset_count(&reset_cells(&self.gun, &grid, ResetCell::Gun)).is_some()
+    }
+
+    fn assemble(&self, _: &Self::Value, grid: CraftingGrid) -> Option<ItemStack> {
+        let count = label_gun_reset_count(&reset_cells(&self.gun, &grid, ResetCell::Gun))?;
+        ItemStack::new(self.gun, count)
+    }
+}
+
+/// Map a crafting grid to a reset recipe's view: empty cells, cells holding
+/// `target` whatever they carry, or another item.
+fn reset_cells(target: &ItemKey, grid: &CraftingGrid, kind: ResetCell) -> Vec<ResetCell> {
     grid.cells
         .iter()
         .map(|cell| match cell {
             Some(stack) if stack.count() > 0 => {
-                if stack.item() == *disk {
-                    ResetCell::Disk
+                if stack.item() == *target {
+                    kind
                 } else {
                     ResetCell::Other
                 }

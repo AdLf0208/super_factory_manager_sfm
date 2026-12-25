@@ -239,6 +239,12 @@
 #     recipes (the cross, the ring and the uncraft) craft in a real table and
 #     its three advancements load.
 #
+#  AW the label gun reset (the jar's sfm:label_gun_reset special crafting
+#     recipe): a labelled gun with the pull mode and contiguous on yields one
+#     fresh gun with no labels, active label, mode or contiguous modifier;
+#     two guns yield two, and a foreign item (or a disk in the gun's place)
+#     makes the grid refuse, proving the two reset recipes stay distinct.
+#
 # SELFTEST=1 flips D's assertion (the target must still be empty), so the
 # scenario must FAIL; that proves the check can fail.
 #
@@ -2096,9 +2102,12 @@ put() {
     local item=$1
     shift
     ctl command "give @s $item $#" >/dev/null
-    ctl wait 2
-    local from
-    from=$(slot_of "$item")
+    local from=""
+    for _ in $(seq 1 20); do
+        ctl wait 1
+        from=$(slot_of "$item")
+        [ -n "$from" ] && break
+    done
     [ -n "$from" ] || fail "missing $item in the inventory"
     ctl click-slot "$from" >/dev/null; ctl wait 1
     for target in "$@"; do
@@ -2967,26 +2976,43 @@ ctl close >/dev/null 2>&1 || true
 echo "== AR: a broken press gives its contents back with it =="
 # The press still holds the written book form. Break it in survival (the loot
 # table drops it only there) and read what the drop carries.
-ctl command "execute in minecraft:the_end run tp @s 200.5 100 202.5" >/dev/null
+# Stand beyond the pickup radius but inside the break reach so the drop stays
+# on the ground, where it can be read directly.
+ctl command "execute in minecraft:the_end run tp @s 200.5 100 203.5" >/dev/null
 ctl wait 6
 press_read
 press_expect "form=sfm:form#1"
-ctl command "execute in minecraft:the_end run fill 197 99 197 203 99 203 minecraft:stone" >/dev/null
+ctl command "execute in minecraft:the_end run fill 197 99 197 205 99 203 minecraft:stone" >/dev/null
 ctl command "gamemode survival @s" >/dev/null
+# Empty the inventory so the dropped press is the only press item; keep only
+# the pickaxe.
+ctl command "clear @s" >/dev/null || true
+ctl wait 1
 ctl command "give @s minecraft:diamond_pickaxe 1" >/dev/null
 ctl wait 2
 ctl select minecraft:diamond_pickaxe >/dev/null
 ctl wait 2
+ctl command "execute in minecraft:the_end run kill @e[type=item]" >/dev/null || true
+ctl wait 1
 ctl break 200 100 200 --timeout 60
 ctl wait 4
-DROP=$(ctl command "data get entity @e[type=item,limit=1,sort=nearest] Item" | jq -r '.chat | join(" ")')
-echo "  dropped: $DROP"
+[ "$(block_name 200 100 200)" = "minecraft:air" ] || fail "the press did not break"
+# Read the dropped press from the ground item entity, or from the inventory's
+# NBT path once collected if it was picked up instead.
+GROUND=$(ctl command 'data get entity @e[type=item,nbt={Item:{id:"sfm:printing_press"}},limit=1,sort=nearest] Item' | jq -r '.chat | join(" ")')
+echo "  ground press: $GROUND"
 ctl command "gamemode creative @s" >/dev/null
 ctl collect 8 >/dev/null || true
 ctl wait 4
-[ "$(block_name 200 100 200)" = "minecraft:air" ] || fail "the press did not break"
-case "$DROP" in *sfm:printing_press*) ;; *) fail "the broken press did not drop itself: $DROP" ;; esac
+if printf '%s' "$GROUND" | grep -q 'block_entity_data'; then
+    DROP="$GROUND"
+else
+    DROP=$(ctl command 'data get entity @s Inventory[{id:"sfm:printing_press"}].components' | jq -r '.chat | join(" ")')
+    echo "  inventory press: $DROP"
+fi
+echo "  dropped press components: $DROP"
 case "$DROP" in *block_entity_data*) ;; *) fail "the broken press did not carry its contents: $DROP" ;; esac
+case "$DROP" in *FormReference*written_book*) ;; *) fail "the broken press lost its written book form: $DROP" ;; esac
 [ "$(inventory_count sfm:printing_press)" -ge 1 ] || fail "the dropped press was not picked up"
 ctl command "execute in minecraft:the_end run setblock 200 99 204 minecraft:stone" >/dev/null
 ctl select sfm:printing_press >/dev/null
@@ -3274,4 +3300,79 @@ case "$UNKNOWN" in
     *) fail "an unknown advancement was not refused: $UNKNOWN" ;;
 esac
 
-echo "PASS: the manager ran EVERY 20 TICKS DO INPUT FROM a OUTPUT TO b and moved 5 diamonds; a label with no cable moved nothing; EVERY 40 TICKS did nothing at 25 ticks and fired by 50; INPUT 3 moved exactly 3 of 5; FORGET moved nothing; an unreadable program reported its line; the program and labels survived a relaunch; EACH gave every block its own tracker; a disk carried the program across a manager break (and a disk-less break gave none) and survived a relaunch; the label gun's label reached the manager; its pull/clear/pick/toggle modes and the contiguous modifier behaved; EMPTY SLOTS IN filled a different destination slot while the plain output stacked onto the occupied one; SLOTS ranges read and wrote only the named slots; ROUND ROBIN alternated between two targets while the plain output filled the first one twice; IF/THEN/ELSE sent the items to THEN while the condition held, to ELSE once it was emptied, and to ELSE for a comparison that is false at the count; a quoted regex pattern moved both ingot kinds where the unquoted exact id moved one (the HAS condition followed the same pattern); and a redstone pulse ran the pulse trigger once per rising edge (not again while the signal stayed on) on the powered manager only (the twin ran only when it was powered), while IF REDSTONE > 0 took THEN powered and ELSE unpowered, with > 15 false at 15; and WITH clauses filtered by item tags (the #tag shorthand moved only the planks, WITHOUT moved the log and stone, a composed AND/OR/NOT clause moved only the log, a single star matched one path element where a double star took the rest, and a HAS condition with WITH took THEN on planks, ELSE on a > 2 comparison and ELSE for a logs chest under the planks tag); and the comma-separated resource-limit list gave each entry its own quantity (3 stone + 4 dirt where the comma-less form shared 3), its own WITH clause (the logs entry took the log while the stone entry took the stone, and one WITH alone took no stone), and EXCEPT applied to every entry (the dirt entry moved nothing while stone and gold did); and the EVERY interval grammar read its offset and clock (EVERY 100 +40 TICKS fired on residue 40 by tick 50 where the plain timer had not moved yet, and a GLOBAL twin ignored the manager-tick set that fired its LOCAL twin, then fired on the game-time schedule; and FORGET <labels> forgot only the named source blocks (the gold moved while the diamonds stayed, the plain FORGET moved nothing and no FORGET moved both); and a HAS resource disjunction counted every named id (2 stone + 2 dirt took THEN at >= 4 where stone alone took ELSE); and LEFT/RIGHT/FRONT/BACK resolved through the target's facing (each read the furnace's fuel side, TOP its input and not the fuel, a chest's FRONT moved its diamonds, and a brewing stand with no facing moved nothing by FRONT while the plain form read it); and a fluid resource moved a bucket of water out of a cauldron into another (the item form moved nothing, and 500 mB moved exactly one whole level); and the water tank kept its own in_water state from the water beside it, answered the fluid capability on every side (six more tank slots in /sfm show), filled a cauldron twice without ever draining, gave nothing when inactive, refused a fill, moved nothing in the item form, and dropped itself when broken; and the water tank's carried recipe crafted 1 sfm:water_tank in a real table, the take emptied the grid of ingredients (the two buckets' empty-bucket remainders aside), and the carried advancement loaded (granted by id, revoked, an unknown id refused); and every one of the six cable variants (cable, fancy, tough, tough fancy, tunnelled, tunnelled fancy) carried the manager's move of 5 diamonds where a non-cable in the cable's place moved nothing; and every cable block placed, read back and dropped itself when broken; and the cable family's twelve carried recipes each crafted their declared result in a real table with the grid emptied, and their thirteen advancements each loaded and granted; and a tunnelled cable passed a chest's items through from the opposite side where a plain cable in its place reached nothing; and a stone facade applied to a fancy cable made it sfm:fancy_cable_facade with the painted state stored and the manager's 5 diamonds still moving through it, a glass facade read translucent, a clear gave the cable back (still moving) where a non-cable moved nothing, and painting another cable changed the world block under the kept facade, and a tunnelled cable's facade proxied a chest's items like the cable did; and the buffer held one resource kind at a time (5 diamonds moved out to a chest and a second firing planned nothing, 1000 mB of water filled a cauldron, an item program on a water buffer moved nothing while the drained buffer moved a seeded item, a plain cable in its place held nothing, and the buffer item placed the block whose loot table dropped it); and the network tool painted a cable's facade from the off-hand stone (the clicked face saved as its direction) with the manager still moving through it, ignored a stick as a paint, cleared the facade with an empty off hand, and painted and cleared from the off hand (upstream's arrangement) too; and the network tool's carried recipe crafted exactly 1 sfm:network_tool from the jar's sign/lamp/plate/2-ingot pattern with every ingredient consumed, and its carried advancement loaded (granted by id, revoked, re-granted, an unknown id refused); and the disk's carried recipe crafted exactly 1 sfm:disk from the jar's paper/dye/redstone-block/repeater/redstone pattern with every ingredient consumed, a wrong dye left the result slot empty, and its carried advancement loaded (granted by id, revoked, re-granted, an unknown id refused); and the printing press copied an enchanted book through its clicked-in form/ink/paper slots on a piston press, the copy keeping the enchantment, a map copy and a written book copy ran on black dye, a wrong form left the paper untouched (the differential), the press's and xp_goop's carried recipes crafted in a real table with their advancements loading, and a broken press carried its contents back on its dropped item and restored them when placed again; and the press copied a program disk (the form wrapped the held disk, black dye as its ink) so the printed disk ran the same program on a second manager, while a written book form with the same ink left a disk paper untouched (no ink spent, the differential) and that disk left the manager at no_program; and the disk reset turned a program disk into an empty one (the manager that ran it read no_program), two disks into two, and a foreign item into nothing; and the tunnelled manager ran a manager's program (state=running triggers=1) and moved 5 diamonds from a source chest to a destination one while passing a chest through from its opposite side (a plain manager in its place moved nothing), and its three carried recipes (the cross, the ring and the uncraft) crafted in a real table with their advancements loading"
+echo "== AW: the label gun reset turns guns into fresh ones =="
+# Seed one label gun with the manager's label table, the pull mode and the
+# contiguous modifier, so the craft must clear all four pieces of state.
+ctl command "execute in minecraft:the_end run tp @s 3.5 100 1.5" >/dev/null
+ctl wait 4
+ctl command "clear @s" >/dev/null
+ctl wait 1
+# A fresh chest so the toggle always puts g on it.
+ctl command "execute in minecraft:the_end run setblock 5 100 1 minecraft:chest" >/dev/null
+# Put the gun in hotbar slot 2: the gun helpers read the selected stack there.
+ctl command "item replace entity @s hotbar.1 with sfm:labelgun" >/dev/null
+ctl select 2
+ctl wait 2
+[ "$(ctl select 2 | jq -r '.held.item // empty')" = "sfm:labelgun" ] || fail "the seeded label gun did not arrive"
+say "sfm gun g"
+ctl wait 2
+ctl interact 5 100 1
+ctl wait 3
+say "sfm gun mode pull"
+ctl wait 2
+say "sfm gun contiguous on"
+ctl wait 2
+expect_gun 'Labels:{g:["5, 100, 1"]}'
+expect_gun 'ActiveLabel:"g"'
+expect_gun 'Mode:"pull"'
+expect_gun 'Contiguous:1'
+[ "$(gun_rows g)" -ge 1 ] || fail "the seeded gun has no labels: $(gun_table)"
+echo "  seeded gun: $(gun_json)"
+ctl command "execute in minecraft:the_end run tp @s 2.5 100 200.5" >/dev/null
+ctl wait 4
+ctl look-at-block 4 100 200 >/dev/null 2>&1 || true
+ctl interact 4 100 200 >/dev/null
+ctl wait 5
+ctl screen | jq -e '.slots' >/dev/null || fail "the crafting table did not open for the label gun reset"
+FROM=$(slot_of sfm:labelgun)
+[ -n "$FROM" ] || fail "missing the seeded label gun in the inventory"
+ctl click-slot "$FROM" >/dev/null
+ctl wait 1
+ctl click-slot 100 right >/dev/null
+ctl wait 1
+RESET=$(ctl screen | jq -c '[.slots[] | select(.slot == 200)][0]')
+echo "  label gun reset: $RESET"
+[ "$(jq -c -S . <<<"$RESET")" = '{"count":1,"item":"sfm:labelgun","slot":200}' ] || fail "the label gun reset did not produce a gun: $RESET"
+ctl screenshot "$SHOT_DIR/label-gun-reset.png" >/dev/null
+take sfm:labelgun 1
+ctl close >/dev/null 2>&1 || true
+ctl select sfm:labelgun >/dev/null
+ctl wait 2
+RESET_GUN=$(ctl select sfm:labelgun | jq -r '.held.components // ""')
+echo "  crafted gun components: $RESET_GUN"
+case "$RESET_GUN" in
+    *'Labels:'*|*'Mode:'*|*'Contiguous:'*|*'ActiveLabel:'*) fail "the crafted gun kept its state: $RESET_GUN" ;;
+esac
+say "sfm gun"
+ctl wait 2
+GUN_READ=$(ctl messages 12 | jq -r '.chat[]' | grep 'label gun: active label' | tail -n 1 || true)
+echo "  crafted gun readout: $GUN_READ"
+[ "$GUN_READ" = 'label gun: active label "" mode=toggle contiguous=off labels=0' ] || fail "the crafted gun did not reset to defaults: $GUN_READ"
+ctl command "execute in minecraft:the_end run tp @s 2.5 100 200.5" >/dev/null
+ctl wait 4
+ctl look-at-block 4 100 200 >/dev/null 2>&1 || true
+ctl interact 4 100 200 >/dev/null
+ctl wait 5
+ctl screen | jq -e '.slots' >/dev/null || fail "the crafting table did not open for the two-gun reset"
+fresh; put sfm:labelgun 100 101; take sfm:labelgun 2
+fresh; put sfm:labelgun 100; put minecraft:diamond 101
+FOREIGN=$(ctl screen | jq -c '[.slots[] | select(.slot == 200)][0]')
+echo "  gun + diamond: $FOREIGN"
+[ "$(jq -c -S . <<<"$FOREIGN")" = '{"item":null,"slot":200}' ] || fail "a diamond beside a gun produced a result: $FOREIGN"
+fresh; put sfm:disk 100; put sfm:labelgun 101
+CROSS=$(ctl screen | jq -c '[.slots[] | select(.slot == 200)][0]')
+echo "  disk + gun: $CROSS"
+[ "$(jq -c -S . <<<"$CROSS")" = '{"item":null,"slot":200}' ] || fail "the disk reset mixed with a gun: $CROSS"
+ctl close >/dev/null 2>&1 || true
+
+echo "PASS: the manager ran EVERY 20 TICKS DO INPUT FROM a OUTPUT TO b and moved 5 diamonds; a label with no cable moved nothing; EVERY 40 TICKS did nothing at 25 ticks and fired by 50; INPUT 3 moved exactly 3 of 5; FORGET moved nothing; an unreadable program reported its line; the program and labels survived a relaunch; EACH gave every block its own tracker; a disk carried the program across a manager break (and a disk-less break gave none) and survived a relaunch; the label gun's label reached the manager; its pull/clear/pick/toggle modes and the contiguous modifier behaved; EMPTY SLOTS IN filled a different destination slot while the plain output stacked onto the occupied one; SLOTS ranges read and wrote only the named slots; ROUND ROBIN alternated between two targets while the plain output filled the first one twice; IF/THEN/ELSE sent the items to THEN while the condition held, to ELSE once it was emptied, and to ELSE for a comparison that is false at the count; a quoted regex pattern moved both ingot kinds where the unquoted exact id moved one (the HAS condition followed the same pattern); and a redstone pulse ran the pulse trigger once per rising edge (not again while the signal stayed on) on the powered manager only (the twin ran only when it was powered), while IF REDSTONE > 0 took THEN powered and ELSE unpowered, with > 15 false at 15; and WITH clauses filtered by item tags (the #tag shorthand moved only the planks, WITHOUT moved the log and stone, a composed AND/OR/NOT clause moved only the log, a single star matched one path element where a double star took the rest, and a HAS condition with WITH took THEN on planks, ELSE on a > 2 comparison and ELSE for a logs chest under the planks tag); and the comma-separated resource-limit list gave each entry its own quantity (3 stone + 4 dirt where the comma-less form shared 3), its own WITH clause (the logs entry took the log while the stone entry took the stone, and one WITH alone took no stone), and EXCEPT applied to every entry (the dirt entry moved nothing while stone and gold did); and the EVERY interval grammar read its offset and clock (EVERY 100 +40 TICKS fired on residue 40 by tick 50 where the plain timer had not moved yet, and a GLOBAL twin ignored the manager-tick set that fired its LOCAL twin, then fired on the game-time schedule; and FORGET <labels> forgot only the named source blocks (the gold moved while the diamonds stayed, the plain FORGET moved nothing and no FORGET moved both); and a HAS resource disjunction counted every named id (2 stone + 2 dirt took THEN at >= 4 where stone alone took ELSE); and LEFT/RIGHT/FRONT/BACK resolved through the target's facing (each read the furnace's fuel side, TOP its input and not the fuel, a chest's FRONT moved its diamonds, and a brewing stand with no facing moved nothing by FRONT while the plain form read it); and a fluid resource moved a bucket of water out of a cauldron into another (the item form moved nothing, and 500 mB moved exactly one whole level); and the water tank kept its own in_water state from the water beside it, answered the fluid capability on every side (six more tank slots in /sfm show), filled a cauldron twice without ever draining, gave nothing when inactive, refused a fill, moved nothing in the item form, and dropped itself when broken; and the water tank's carried recipe crafted 1 sfm:water_tank in a real table, the take emptied the grid of ingredients (the two buckets' empty-bucket remainders aside), and the carried advancement loaded (granted by id, revoked, an unknown id refused); and every one of the six cable variants (cable, fancy, tough, tough fancy, tunnelled, tunnelled fancy) carried the manager's move of 5 diamonds where a non-cable in the cable's place moved nothing; and every cable block placed, read back and dropped itself when broken; and the cable family's twelve carried recipes each crafted their declared result in a real table with the grid emptied, and their thirteen advancements each loaded and granted; and a tunnelled cable passed a chest's items through from the opposite side where a plain cable in its place reached nothing; and a stone facade applied to a fancy cable made it sfm:fancy_cable_facade with the painted state stored and the manager's 5 diamonds still moving through it, a glass facade read translucent, a clear gave the cable back (still moving) where a non-cable moved nothing, and painting another cable changed the world block under the kept facade, and a tunnelled cable's facade proxied a chest's items like the cable did; and the buffer held one resource kind at a time (5 diamonds moved out to a chest and a second firing planned nothing, 1000 mB of water filled a cauldron, an item program on a water buffer moved nothing while the drained buffer moved a seeded item, a plain cable in its place held nothing, and the buffer item placed the block whose loot table dropped it); and the network tool painted a cable's facade from the off-hand stone (the clicked face saved as its direction) with the manager still moving through it, ignored a stick as a paint, cleared the facade with an empty off hand, and painted and cleared from the off hand (upstream's arrangement) too; and the network tool's carried recipe crafted exactly 1 sfm:network_tool from the jar's sign/lamp/plate/2-ingot pattern with every ingredient consumed, and its carried advancement loaded (granted by id, revoked, re-granted, an unknown id refused); and the disk's carried recipe crafted exactly 1 sfm:disk from the jar's paper/dye/redstone-block/repeater/redstone pattern with every ingredient consumed, a wrong dye left the result slot empty, and its carried advancement loaded (granted by id, revoked, re-granted, an unknown id refused); and the printing press copied an enchanted book through its clicked-in form/ink/paper slots on a piston press, the copy keeping the enchantment, a map copy and a written book copy ran on black dye, a wrong form left the paper untouched (the differential), the press's and xp_goop's carried recipes crafted in a real table with their advancements loading, and a broken press carried its contents back on its dropped item and restored them when placed again; and the press copied a program disk (the form wrapped the held disk, black dye as its ink) so the printed disk ran the same program on a second manager, while a written book form with the same ink left a disk paper untouched (no ink spent, the differential) and that disk left the manager at no_program; and the disk reset turned a program disk into an empty one (the manager that ran it read no_program), two disks into two, and a foreign item into nothing; and the tunnelled manager ran a manager's program (state=running triggers=1) and moved 5 diamonds from a source chest to a destination one while passing a chest through from its opposite side (a plain manager in its place moved nothing), and its three carried recipes (the cross, the ring and the uncraft) crafted in a real table with their advancements loading; and the label gun reset turned a labelled gun in the pull mode with contiguous on into a fresh gun with no labels or modifiers, two guns into two, and a grid with a diamond or a disk beside a gun into nothing"
